@@ -1,23 +1,19 @@
 package fechamento.gerenciador;
 
 import fechamento.model.Fechamento;
+import fechamento.model.Turno;
 import fechamento.pagamento.MaquinaCartao;
 
 import java.io.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * Persiste fechamentos em arquivo de texto simples.
- *
  * Formato de cada linha:
- * id|dataHora|operador|dinheiro|pix|MAQUINAS
+ * id|dataHoraRegistro|dataVenda|turno|operador|dinheiro|descontoCreditoDia|descontoDebitoDia|descontoPixDia|MAQUINAS
  *
- * Onde MAQUINAS é uma lista separada por "," com cada máquina no formato:
- * numero;creditoBruto;debitoBruto
- *
- * Exemplo:
- * 1|2026-05-06T18:00:00|Ana|500.0|200.0|1;300.0;150.0,2;100.0;50.0
+ * MAQUINAS: lista separada por "," — cada item: numero;creditoBruto;debitoBruto;pix
  */
 public class GerenciadorFechamento {
     private static final String ARQUIVO   = "fechamentos.dat";
@@ -30,7 +26,7 @@ public class GerenciadorFechamento {
         if (!f.exists()) {
             try { f.createNewFile(); }
             catch (IOException e) {
-                System.err.println("Aviso: nao foi possivel criar arquivo de dados: " + e.getMessage());
+                System.err.println("Aviso: nao foi possivel criar arquivo: " + e.getMessage());
             }
         }
     }
@@ -73,6 +69,14 @@ public class GerenciadorFechamento {
         return null;
     }
 
+    /** Busca o fechamento do turno DIA para uma data de venda especifica. */
+    public Fechamento buscarTurnoDia(LocalDate dataVenda) {
+        for (Fechamento f : listarTodos()) {
+            if (f.getTurno() == Turno.DIA && f.getDataVenda().equals(dataVenda)) return f;
+        }
+        return null;
+    }
+
     public boolean deletar(int id) {
         List<Fechamento> todos = listarTodos();
         Collections.reverse(todos);
@@ -80,18 +84,13 @@ public class GerenciadorFechamento {
         if (!removido) return false;
         try (BufferedWriter bw = new BufferedWriter(
                 new OutputStreamWriter(new FileOutputStream(ARQUIVO, false), "UTF-8"))) {
-            for (Fechamento f : todos) {
-                bw.write(serializar(f));
-                bw.newLine();
-            }
+            for (Fechamento f : todos) { bw.write(serializar(f)); bw.newLine(); }
             return true;
         } catch (IOException e) {
             System.err.println("Erro ao deletar: " + e.getMessage());
             return false;
         }
     }
-
-    // ── Serialização ──────────────────────────────────────────────────────────
 
     private String serializar(Fechamento f) {
         StringBuilder maqStr = new StringBuilder();
@@ -100,30 +99,38 @@ public class GerenciadorFechamento {
             if (i > 0) maqStr.append(SEP_MAQ);
             maqStr.append(maquinas.get(i).serializar());
         }
-        return f.getId() + SEP + f.getDataHora() + SEP + f.getOperador()
-                + SEP + f.getValDinheiro() + SEP + f.getValPix()
-                + SEP + maqStr;
+        return f.getId() + SEP + f.getDataHoraRegistro() + SEP + f.getDataVenda() + SEP
+                + f.getTurno().getLabel() + SEP + f.getOperador() + SEP
+                + f.getValDinheiro() + SEP
+                + f.getDescontoCreditoDia() + SEP
+                + f.getDescontoDebitoDia() + SEP
+                + f.getDescontoPixDia() + SEP
+                + maqStr;
     }
 
     private Fechamento parsear(String linha) {
         try {
-            String[] p = linha.split(SEP_REGEX, 6);
-            if (p.length < 6) return null;
-            int id                   = Integer.parseInt(p[0].trim());
-            LocalDateTime dataHora   = LocalDateTime.parse(p[1].trim());
-            String operador          = p[2].trim();
-            double dinheiro          = Double.parseDouble(p[3].trim());
-            double pix               = Double.parseDouble(p[4].trim());
+            String[] p = linha.split(SEP_REGEX, 10);
+            if (p.length < 10) return null;
+            int id                         = Integer.parseInt(p[0].trim());
+            LocalDateTime dataHoraRegistro = LocalDateTime.parse(p[1].trim());
+            LocalDate dataVenda            = LocalDate.parse(p[2].trim());
+            Turno turno                    = Turno.fromLabel(p[3].trim());
+            String operador                = p[4].trim();
+            double dinheiro                = Double.parseDouble(p[5].trim());
+            double descontoCredito         = Double.parseDouble(p[6].trim());
+            double descontoDebito          = Double.parseDouble(p[7].trim());
+            double descontoPix             = Double.parseDouble(p[8].trim());
 
             List<MaquinaCartao> maquinas = new ArrayList<>();
-            String maqParte = p[5].trim();
+            String maqParte = p[9].trim();
             if (!maqParte.isEmpty()) {
-                for (String maqStr : maqParte.split(SEP_MAQ)) {
-                    maquinas.add(MaquinaCartao.desserializar(maqStr.trim()));
+                for (String ms : maqParte.split(SEP_MAQ)) {
+                    maquinas.add(MaquinaCartao.desserializar(ms.trim()));
                 }
             }
-
-            return new Fechamento(id, dataHora, operador, dinheiro, pix, maquinas);
+            return new Fechamento(id, dataHoraRegistro, dataVenda, turno, operador,
+                    dinheiro, maquinas, descontoCredito, descontoDebito, descontoPix);
         } catch (Exception e) {
             System.err.println("Linha invalida ignorada: " + e.getMessage());
             return null;
