@@ -15,7 +15,10 @@ import java.util.List;
  * O desconto e aplicado ANTES de calcular o total.
  */
 public class Fechamento {
-    private static int contadorId = 1;
+    private static int proximoId = 1;
+
+    /** Chamado pelo GerenciadorFechamento na inicializacao para sincronizar com o arquivo. */
+    public static void setProximoId(int id) { proximoId = id; }
 
     private int            id;
     private LocalDateTime  dataHoraRegistro;
@@ -47,7 +50,7 @@ public class Fechamento {
     public Fechamento(String operador, Turno turno, LocalDate dataVenda,
                       double valDinheiro, List<MaquinaCartao> maquinas,
                       double descontoCreditoDia, double descontoDebitoDia, double descontoPixDia) {
-        this.id               = contadorId++;
+        this.id               = proximoId++;
         this.dataHoraRegistro = LocalDateTime.now();
         this.dataVenda        = dataVenda;
         this.turno            = turno;
@@ -76,7 +79,6 @@ public class Fechamento {
         this.descontoDebitoDia  = descontoDebitoDia;
         this.descontoPixDia     = descontoPixDia;
         calcularTotais();
-        if (id >= contadorId) contadorId = id + 1;
     }
 
     // ─── Calculo ──────────────────────────────────────────────────────────────

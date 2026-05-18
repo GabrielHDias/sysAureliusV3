@@ -29,6 +29,25 @@ public class GerenciadorFechamento {
                 System.err.println("Aviso: nao foi possivel criar arquivo: " + e.getMessage());
             }
         }
+        sincronizarContador();
+    }
+
+    /** Le o maior ID existente no arquivo e configura o proximo ID em Fechamento. */
+    private void sincronizarContador() {
+        int maiorId = 0;
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(ARQUIVO), "UTF-8"))) {
+            String linha;
+            while ((linha = br.readLine()) != null) {
+                linha = linha.trim();
+                if (linha.isEmpty()) continue;
+                try {
+                    int id = Integer.parseInt(linha.split("\\|")[0].trim());
+                    if (id > maiorId) maiorId = id;
+                } catch (Exception ignored) {}
+            }
+        } catch (IOException ignored) {}
+        Fechamento.setProximoId(maiorId + 1);
     }
 
     public boolean salvar(Fechamento f) {
